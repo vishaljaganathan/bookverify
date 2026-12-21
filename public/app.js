@@ -821,7 +821,7 @@
             const isResolved = Boolean(findResolvedEntry(it));
             return `
             <tr class="${isResolved ? 'audit-row-resolved' : ''}">
-              <td><span class="sev-pill ${it.severity}">${escapeHtml(it.severity)}</span></td>
+              <td><span class="sev-pill ${isResolved ? 'resolved' : escapeHtml(it.severity)}">${isResolved ? 'resolved' : escapeHtml(it.severity)}</span></td>
               <td><strong>${escapeHtml(it.label)}</strong></td>
               <td class="mono"><strong>${escapeHtml(it.mcqId)}</strong></td>
               <td>${escapeHtml(it.subject)} Ch.${it.chapterNumber} Q.${it.questionNumber}<div class="muted" style="font-size:11px;">${escapeHtml(it.topicName)}</div></td>

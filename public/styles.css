@@ -1510,6 +1510,7 @@ select:focus, .text-input:focus, .paste-area:focus, .mono-textarea:focus {
 .sev-pill.critical { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
 .sev-pill.warning { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-border); }
 .sev-pill.info { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+.sev-pill.resolved { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
 
 /* ---------------- Corrections Table ---------------- */
 .corrections-table-wrap { overflow-x: auto; }
