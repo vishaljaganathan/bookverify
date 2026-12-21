@@ -1819,7 +1819,10 @@ function serveStatic(req, res, pathname) {
     return res.end('Not found');
   }
   const ext = path.extname(resolved).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    'Cache-Control': 'no-cache'
+  });
   fs.createReadStream(resolved).pipe(res);
 }
 
