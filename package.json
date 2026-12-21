@@ -1,0 +1,13 @@
+{
+  "name": "bookverify",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local UI to verify book images/PDFs against n-server.chapters.json MCQ collection",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
