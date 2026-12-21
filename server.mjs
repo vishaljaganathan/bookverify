@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +8,11 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const DATA_FILE = path.join(__dirname, 'n-server.chapters.json');
-const CORRECTIONS_FILE = path.join(__dirname, 'corrections.json');
+const CORRECTIONS_FILE = IS_VERCEL
+  ? path.join(os.tmpdir(), 'bookverify-corrections.json')
+  : path.join(__dirname, 'corrections.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ENV_FILE = path.join(__dirname, '.env');
 const PORT = Number(process.env.PORT || 3456);
@@ -1887,6 +1891,7 @@ const server = http.createServer(async (req, res) => {
         archivedCount,
         deletedCount,
         subjects,
+        ephemeralStorage: IS_VERCEL,
         aiEnvConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
       });
     }

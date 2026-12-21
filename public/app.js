@@ -8,6 +8,7 @@
     stats: null,
     chapters: [],
     corrections: [],
+    ephemeralStorage: false,
     activeFlagTarget: null,
     aiEnvConfigured: false,
     geminiKey: localStorage.getItem('bv_gemini_key') || '',
@@ -191,6 +192,34 @@
   // ---------------------------------------------------------------------------
   // Bootstrap Data Loading
   // ---------------------------------------------------------------------------
+  function loadLocalCorrections() {
+    try {
+      const raw = localStorage.getItem('bv_corrections_v1');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalCorrections(list) {
+    if (!state.ephemeralStorage) return;
+    try {
+      localStorage.setItem('bv_corrections_v1', JSON.stringify(list));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  function mergeCorrectionLists(primary, secondary) {
+    const out = [...primary];
+    for (const item of secondary) {
+      const exists = out.some(x => x.id === item.id || (item.mcqId && x.mcqId === item.mcqId && x.sourceLabel === item.sourceLabel));
+      if (!exists) out.push(item);
+    }
+    return out;
+  }
+
   async function loadInitialData() {
     try {
       const [statsRes, chapRes, corrRes] = await Promise.all([
@@ -200,7 +229,12 @@
       ]);
       state.stats = statsRes;
       state.chapters = chapRes.chapters || [];
-      state.corrections = corrRes.corrections || [];
+      state.ephemeralStorage = Boolean(statsRes.ephemeralStorage);
+      const serverCorr = corrRes.corrections || [];
+      state.corrections = state.ephemeralStorage
+        ? mergeCorrectionLists(serverCorr, loadLocalCorrections())
+        : serverCorr;
+      saveLocalCorrections(state.corrections);
       state.aiEnvConfigured = Boolean(statsRes.aiEnvConfigured);
 
       $('#datasetStats').textContent =
@@ -244,16 +278,28 @@
   // Corrections CRUD & Log Tab
   // ---------------------------------------------------------------------------
   async function saveCorrectionEntry(payload) {
-    const resp = await fetch('/api/corrections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Save failed');
-    const idx = state.corrections.findIndex(c => c.id === data.entry.id);
-    if (idx >= 0) state.corrections[idx] = data.entry;
-    else state.corrections.unshift(data.entry);
+    let entry = null;
+    try {
+      const resp = await fetch('/api/corrections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Save failed');
+      entry = data.entry;
+    } catch (err) {
+      if (!state.ephemeralStorage) throw err;
+      entry = {
+        id: payload.id || (crypto.randomUUID ? crypto.randomUUID() : `loc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+        createdAt: new Date().toISOString(),
+        ...payload
+      };
+    }
+    const idx = state.corrections.findIndex(c => c.id === entry.id || (entry.mcqId && c.mcqId === entry.mcqId && c.sourceLabel === entry.sourceLabel));
+    if (idx >= 0) state.corrections[idx] = entry;
+    else state.corrections.unshift(entry);
+    saveLocalCorrections(state.corrections);
     $('#correctionsBadge').textContent = state.corrections.length;
     renderCorrectionsLog();
   }
@@ -1009,30 +1055,35 @@
     if (resBtn) {
       const it = getFilteredAuditIssues()[Number(resBtn.dataset.auditResolve)];
       if (!it) return;
-      const existing = findResolvedEntry(it);
-      if (existing) {
-        await fetch(`/api/corrections/${encodeURIComponent(existing.id)}`, { method: 'DELETE' });
-        state.corrections = state.corrections.filter(c => c.id !== existing.id);
-        $('#correctionsBadge').textContent = state.corrections.length;
-        renderCorrectionsLog();
-        renderAuditDashboard();
-        showToast(`Marked ${it.mcqId} as unresolved.`, 'info');
-      } else {
-        await saveCorrectionEntry({
-          mcqId: it.mcqId,
-          subject: it.subject,
-          chapterNumber: it.chapterNumber,
-          questionNumber: it.questionNumber,
-          topicName: it.topicName,
-          status: 'resolved',
-          issueTypes: [it.label],
-          jsonAnswer: it.jsonAnswer || '',
-          suggestedAnswer: it.suggestedAnswer || '',
-          note: `Resolved: ${it.detail}`,
-          sourceLabel: getAuditSourceLabel(it)
-        });
-        renderAuditDashboard();
-        showToast(`Marked ${it.mcqId} (${it.label}) as resolved.`, 'success');
+      try {
+        const existing = findResolvedEntry(it);
+        if (existing) {
+          await fetch(`/api/corrections/${encodeURIComponent(existing.id)}`, { method: 'DELETE' }).catch(() => {});
+          state.corrections = state.corrections.filter(c => c.id !== existing.id);
+          saveLocalCorrections(state.corrections);
+          $('#correctionsBadge').textContent = state.corrections.length;
+          renderCorrectionsLog();
+          renderAuditDashboard();
+          showToast(`Marked ${it.mcqId} as unresolved.`, 'info');
+        } else {
+          await saveCorrectionEntry({
+            mcqId: it.mcqId,
+            subject: it.subject,
+            chapterNumber: it.chapterNumber,
+            questionNumber: it.questionNumber,
+            topicName: it.topicName,
+            status: 'resolved',
+            issueTypes: [it.label],
+            jsonAnswer: it.jsonAnswer || '',
+            suggestedAnswer: it.suggestedAnswer || '',
+            note: `Resolved: ${it.detail}`,
+            sourceLabel: getAuditSourceLabel(it)
+          });
+          renderAuditDashboard();
+          showToast(`Marked ${it.mcqId} (${it.label}) as resolved.`, 'success');
+        }
+      } catch (err) {
+        showToast(`Could not update resolved status: ${err.message}`, 'error');
       }
       return;
     }
@@ -1271,8 +1322,9 @@
     const del = e.target.closest('[data-delete-corr]');
     if (!del) return;
     const id = del.dataset.deleteCorr;
-    await fetch(`/api/corrections/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await fetch(`/api/corrections/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
     state.corrections = state.corrections.filter(c => c.id !== id);
+    saveLocalCorrections(state.corrections);
     $('#correctionsBadge').textContent = state.corrections.length;
     renderCorrectionsLog();
     if (auditState.data) renderAuditDashboard();
