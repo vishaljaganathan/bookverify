@@ -279,9 +279,12 @@
           </tr>
         </thead>
         <tbody>
-          ${state.corrections.map(c => `
+          ${state.corrections.map(c => {
+            const isOkOrResolved = c.status === 'ok' || c.status === 'resolved';
+            const statusLabel = c.status === 'resolved' ? 'Resolved' : c.status === 'ok' ? 'OK' : 'Flagged';
+            return `
             <tr>
-              <td><span class="status-badge ${c.status === 'ok' ? 'exact' : 'mismatch'}">${c.status === 'ok' ? 'OK' : 'Flagged'}</span></td>
+              <td><span class="status-badge ${isOkOrResolved ? 'exact' : 'mismatch'}">${statusLabel}</span></td>
               <td class="mono"><strong>${escapeHtml(c.mcqId || '—')}</strong></td>
               <td>${escapeHtml(c.subject || '')}${c.chapterNumber ? ` Ch.${c.chapterNumber}` : ''}${c.questionNumber ? ` Q.${c.questionNumber}` : ''}</td>
               <td>${(c.issueTypes || []).map(t => `<span class="meta-pill warn" style="margin:1px;">${escapeHtml(t)}</span>`).join(' ') || '—'}</td>
@@ -290,7 +293,8 @@
               <td class="muted">${escapeHtml(c.sourceLabel || '')}</td>
               <td><button type="button" class="btn btn-ghost btn-xs" data-delete-corr="${escapeHtml(c.id)}">Delete</button></td>
             </tr>
-          `).join('')}
+          `;
+          }).join('')}
         </tbody>
       </table>
     `;
@@ -733,9 +737,19 @@
     data: null,
     category: 'all',
     search: '',
+    hideResolved: false,
     aiCursor: 0,
     aiChapterKey: ''
   };
+
+  function getAuditSourceLabel(it) {
+    return `Audit Resolved: ${it.category} (${it.field})`;
+  }
+
+  function findResolvedEntry(it) {
+    const label = getAuditSourceLabel(it);
+    return state.corrections.find(c => c.status === 'resolved' && c.mcqId === it.mcqId && c.sourceLabel === label) || null;
+  }
 
   async function runFullAudit() {
     const subj = $('#auditSubject').value;
@@ -756,6 +770,7 @@
     if (!auditState.data) return [];
     const q = auditState.search.trim().toLowerCase();
     return (auditState.data.issues || []).filter(it => {
+      if (auditState.hideResolved && findResolvedEntry(it)) return false;
       if (auditState.category !== 'all' && it.category !== auditState.category) return false;
       if (q) {
         const hay = `${it.mcqId} ${it.subject} ${it.topicName} ${it.field} ${it.detail} ${it.preview}`.toLowerCase();
@@ -768,6 +783,7 @@
   function renderAuditDashboard() {
     if (!auditState.data) return;
     const c = auditState.data.counts;
+    const resolvedTotal = (auditState.data.issues || []).filter(it => Boolean(findResolvedEntry(it))).length;
     $('#auditKpiGrid').innerHTML = `
       <div class="kpi-card indigo"><div class="kpi-label">Scanned</div><div class="kpi-val">${c.totalScanned.toLocaleString()}</div></div>
       <div class="kpi-card red"><div class="kpi-label">Answer ↔ Exp Conflicts</div><div class="kpi-val">${c.expAnswerConflict}</div></div>
@@ -776,10 +792,11 @@
       <div class="kpi-card amber"><div class="kpi-label">Broken LaTeX</div><div class="kpi-val">${c.latexIssue}</div></div>
       <div class="kpi-card purple"><div class="kpi-label">Image URL Issues</div><div class="kpi-val">${c.imageUrlIssue}</div></div>
       <div class="kpi-card"><div class="kpi-label">Duplicate MCQ IDs</div><div class="kpi-val">${c.duplicateMcqId}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Resolved</div><div class="kpi-val">${resolvedTotal}</div></div>
     `;
 
     const list = getFilteredAuditIssues();
-    $('#auditMeta').textContent = `Showing ${Math.min(list.length, 250)} of ${list.length} issue(s). Click "Inspect" to view the full rendered question with LaTeX, images, answer, and explanation.`;
+    $('#auditMeta').textContent = `Showing ${Math.min(list.length, 250)} of ${list.length} issue(s) (${resolvedTotal} resolved). Click "Inspect" to view the full rendered question, or "Resolve" to mark fixed.`;
 
     if (!list.length) {
       $('#auditTableWrap').innerHTML = '<div class="empty-state">No issues match this filter!</div>';
@@ -800,8 +817,10 @@
           </tr>
         </thead>
         <tbody>
-          ${list.slice(0, 250).map((it, idx) => `
-            <tr>
+          ${list.slice(0, 250).map((it, idx) => {
+            const isResolved = Boolean(findResolvedEntry(it));
+            return `
+            <tr class="${isResolved ? 'audit-row-resolved' : ''}">
               <td><span class="sev-pill ${it.severity}">${escapeHtml(it.severity)}</span></td>
               <td><strong>${escapeHtml(it.label)}</strong></td>
               <td class="mono"><strong>${escapeHtml(it.mcqId)}</strong></td>
@@ -811,11 +830,13 @@
               <td>
                 <div class="btn-row">
                   <button type="button" class="btn btn-secondary btn-xs" data-audit-inspect="${escapeHtml(it.mcqId)}">Inspect</button>
+                  <button type="button" class="btn ${isResolved ? 'btn-resolved-active' : 'btn-success-soft'} btn-xs" data-audit-resolve="${idx}" title="${isResolved ? 'Click to mark unresolved' : 'Mark this issue as resolved'}">${isResolved ? '✓ Resolved' : 'Resolve'}</button>
                   <button type="button" class="btn btn-danger-soft btn-xs" data-audit-flag="${idx}">Flag</button>
                 </div>
               </td>
             </tr>
-          `).join('')}
+          `;
+          }).join('')}
         </tbody>
       </table>
     `;
@@ -961,6 +982,10 @@
   $('#runFullAuditBtn').addEventListener('click', runFullAudit);
   $('#auditSubject').addEventListener('change', runFullAudit);
   $('#auditArchived').addEventListener('change', runFullAudit);
+  $('#auditHideResolved').addEventListener('change', e => {
+    auditState.hideResolved = e.target.checked;
+    renderAuditDashboard();
+  });
   $('#auditSearch').addEventListener('input', e => {
     auditState.search = e.target.value;
     renderAuditDashboard();
@@ -974,10 +999,41 @@
     $$('#auditCategoryChips .chip').forEach(c => c.classList.toggle('active', c === chip));
     renderAuditDashboard();
   });
-  $('#tab-audit').addEventListener('click', e => {
+  $('#tab-audit').addEventListener('click', async e => {
     const insp = e.target.closest('[data-audit-inspect]');
     if (insp) {
       inspectQuestionModal(insp.dataset.auditInspect);
+      return;
+    }
+    const resBtn = e.target.closest('[data-audit-resolve]');
+    if (resBtn) {
+      const it = getFilteredAuditIssues()[Number(resBtn.dataset.auditResolve)];
+      if (!it) return;
+      const existing = findResolvedEntry(it);
+      if (existing) {
+        await fetch(`/api/corrections/${encodeURIComponent(existing.id)}`, { method: 'DELETE' });
+        state.corrections = state.corrections.filter(c => c.id !== existing.id);
+        $('#correctionsBadge').textContent = state.corrections.length;
+        renderCorrectionsLog();
+        renderAuditDashboard();
+        showToast(`Marked ${it.mcqId} as unresolved.`, 'info');
+      } else {
+        await saveCorrectionEntry({
+          mcqId: it.mcqId,
+          subject: it.subject,
+          chapterNumber: it.chapterNumber,
+          questionNumber: it.questionNumber,
+          topicName: it.topicName,
+          status: 'resolved',
+          issueTypes: [it.label],
+          jsonAnswer: it.jsonAnswer || '',
+          suggestedAnswer: it.suggestedAnswer || '',
+          note: `Resolved: ${it.detail}`,
+          sourceLabel: getAuditSourceLabel(it)
+        });
+        renderAuditDashboard();
+        showToast(`Marked ${it.mcqId} (${it.label}) as resolved.`, 'success');
+      }
       return;
     }
     const fl = e.target.closest('[data-audit-flag]');
@@ -1219,6 +1275,7 @@
     state.corrections = state.corrections.filter(c => c.id !== id);
     $('#correctionsBadge').textContent = state.corrections.length;
     renderCorrectionsLog();
+    if (auditState.data) renderAuditDashboard();
     showToast('Removed entry from log.', 'info');
   });
 

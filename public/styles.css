@@ -1658,3 +1658,16 @@ select:focus, .text-input:focus, .paste-area:focus, .mono-textarea:focus {
 }
 .toast.success { background: #065f46; }
 .toast.error { background: #991b1b; }
+
+/* Audit Resolved Row */
+tr.audit-row-resolved {
+  opacity: 0.62;
+  background: #f0fdf4;
+}
+tr.audit-row-resolved:hover { opacity: 0.9; }
+.btn-resolved-active {
+  background: #16a34a;
+  color: #fff;
+  border: 1px solid #15803d;
+}
+.btn-resolved-active:hover { background: #15803d; }
