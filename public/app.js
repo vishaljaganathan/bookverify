@@ -4,6 +4,7 @@
   // ---------------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------------
+  const _savedModel = localStorage.getItem('bv_gemini_model') || '';
   const state = {
     stats: null,
     chapters: [],
@@ -12,7 +13,7 @@
     activeFlagTarget: null,
     aiEnvConfigured: false,
     geminiKey: localStorage.getItem('bv_gemini_key') || '',
-    geminiModel: localStorage.getItem('bv_gemini_model') || 'gemini-2.5-flash',
+    geminiModel: (!_savedModel || /^gemini-2\./.test(_savedModel)) ? 'gemini-3.5-flash-lite' : _savedModel,
     overview: null,
     viz: {
       mode: 'grid', // 'grid' | 'questions'

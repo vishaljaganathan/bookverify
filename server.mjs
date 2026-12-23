@@ -1786,8 +1786,9 @@ function getGeminiKey(req) {
   return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 }
 
-async function callGemini({ apiKey, model = 'gemini-2.5-flash', parts, responseMimeType = 'application/json' }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+async function callGemini({ apiKey, model = 'gemini-3.5-flash-lite', parts, responseMimeType = 'application/json' }) {
+  const safeModel = /^gemini-2\./.test(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const body = {
     contents: [{ role: 'user', parts }],
     generationConfig: {
@@ -2161,7 +2162,7 @@ const server = http.createServer(async (req, res) => {
       }
       const body = await readBody(req);
       const mcqIds = Array.isArray(body.mcqIds) ? body.mcqIds.slice(0, 10) : [];
-      const model = body.model || 'gemini-2.5-flash';
+      const model = body.model || 'gemini-3.5-flash-lite';
       const batch = [];
       for (const id of mcqIds) {
         const idxs = mcqIndex.get(String(id).toUpperCase()) || [];
@@ -2251,7 +2252,7 @@ Return STRICT JSON array only (one entry per question that HAS an issue; omit co
         });
       }
       const body = await readBody(req, 20 * 1024 * 1024);
-      const { imageBase64, mimeType = 'image/png', model = 'gemini-2.5-flash' } = body;
+      const { imageBase64, mimeType = 'image/png', model = 'gemini-3.5-flash-lite' } = body;
       if (!imageBase64) return sendJson(res, 400, { error: 'Missing imageBase64' });
 
       const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
@@ -2311,7 +2312,7 @@ Return STRICT JSON array only (no markdown fences):
         return sendJson(res, 400, { error: 'No Gemini API key configured. Add it in AI Settings or .env.' });
       }
       const body = await readBody(req);
-      const { bookQuestion, jsonQuestion, model = 'gemini-2.5-flash' } = body;
+      const { bookQuestion, jsonQuestion, model = 'gemini-3.5-flash-lite' } = body;
       const prompt = `You are a strict NEET/JEE textbook editor verifying a JSON database question against the printed book question.
 Check carefully for:
 1. Spelling mistakes, typos, grammar issues (in BOTH JSON and Book!).
