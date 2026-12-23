@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-  <link rel="stylesheet" href="/styles.css?v=4" />
+  <link rel="stylesheet" href="/styles.css?v=5" />
 </head>
 <body>
   <!-- Top App Bar -->
@@ -204,6 +204,9 @@
         <div class="filter-chips" id="auditCategoryChips">
           <button class="chip active" data-acat="all">All Issues</button>
           <button class="chip" data-acat="exp_answer_conflict">Answer ↔ Exp Conflict</button>
+          <button class="chip" data-acat="exp_option_mismatch">Exp ↔ Option Mismatch</button>
+          <button class="chip" data-acat="exp_unrelated">Unrelated Explanation</button>
+          <button class="chip" data-acat="missing_explanation">Missing Explanation</button>
           <button class="chip" data-acat="duplicate_options">Duplicate Options</button>
           <button class="chip" data-acat="spelling_typo">Spelling / Typo</button>
           <button class="chip" data-acat="latex_issue">LaTeX Braces</button>
@@ -379,6 +382,6 @@
 
   <!-- External Libraries (KaTeX) -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>

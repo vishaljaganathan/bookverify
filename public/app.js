@@ -833,6 +833,9 @@
     $('#auditKpiGrid').innerHTML = `
       <div class="kpi-card indigo"><div class="kpi-label">Scanned</div><div class="kpi-val">${c.totalScanned.toLocaleString()}</div></div>
       <div class="kpi-card red"><div class="kpi-label">Answer ↔ Exp Conflicts</div><div class="kpi-val">${c.expAnswerConflict}</div></div>
+      <div class="kpi-card amber"><div class="kpi-label">Exp ↔ Option Mismatch</div><div class="kpi-val">${c.expOptionMismatch || 0}</div></div>
+      <div class="kpi-card amber"><div class="kpi-label">Unrelated Exp</div><div class="kpi-val">${c.expUnrelated || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Missing Exp</div><div class="kpi-val">${c.missingExplanation || 0}</div></div>
       <div class="kpi-card red"><div class="kpi-label">Duplicate Options</div><div class="kpi-val">${c.duplicateOptions}</div></div>
       <div class="kpi-card amber"><div class="kpi-label">Spelling / Typos</div><div class="kpi-val">${c.spellingTypo}</div></div>
       <div class="kpi-card amber"><div class="kpi-label">Broken LaTeX</div><div class="kpi-val">${c.latexIssue}</div></div>
@@ -1108,7 +1111,7 @@
       $$('#flagIssueTags input[type="checkbox"]').forEach(cb => {
         cb.checked =
           (it.category === 'spelling_typo' && cb.value === 'Spelling Mistake') ||
-          (it.category === 'exp_answer_conflict' && cb.value === 'Wrong Answer') ||
+          ((it.category === 'exp_answer_conflict' || it.category === 'exp_option_mismatch') && cb.value === 'Wrong Answer') ||
           (it.category === 'duplicate_options' && cb.value === 'Wrong Option') ||
           (it.category === 'latex_issue' && cb.value === 'Formatting / LaTeX');
       });

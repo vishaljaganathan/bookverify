@@ -1457,6 +1457,9 @@ function runFullCollectionAudit({ subjectFilter = '', includeArchived = true } =
   const counts = {
     totalScanned: 0,
     expAnswerConflict: 0,
+    expOptionMismatch: 0,
+    expUnrelated: 0,
+    missingExplanation: 0,
     duplicateOptions: 0,
     spellingTypo: 0,
     latexIssue: 0,
@@ -1553,9 +1556,23 @@ function runFullCollectionAudit({ subjectFilter = '', includeArchived = true } =
       }
     }
 
-    // 4. Explanation vs Answer contradiction (strict regex to avoid matching "3 × 10⁹"!)
+    // 4. Explanation checks: missing, answer-letter conflict, option-text mismatch, and unrelated explanation
     const expTxt = rec.explanationPlain || '';
-    if (expTxt) {
+    const hasExpSegs = Array.isArray(rec.explanationSegments) && rec.explanationSegments.some(s =>
+      (s.type === 'img' && s.content) || (s.type === 'table' && s.raw) || String(s.content || '').trim().length > 0
+    );
+    if (!hasExpSegs && !expTxt.trim()) {
+      counts.missingExplanation++;
+      issues.push({
+        ...base,
+        category: 'missing_explanation',
+        severity: 'info',
+        label: 'Missing Explanation',
+        field: 'Explanation',
+        detail: 'No explanation is provided in JSON for this question.',
+        suggestion: 'Add an explanation verifying the marked option.'
+      });
+    } else if (expTxt) {
       const patterns = [
         /(?:correct\s+(?:answer|option)|hence(?:\s*,)?\s+(?:the\s+)?(?:correct\s+)?(?:option|answer))\s+(?:is|:|=)\s*(?:option\s*)?\(?([a-dA-D1-4])\)?(?![\s]*[×xX*^\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?=[\s.,;]|$)/gi,
         /\boption\s*\(?([a-dA-D1-4])\)?\s+is\s+(?:the\s+)?correct\b/gi
@@ -1567,9 +1584,11 @@ function runFullCollectionAudit({ subjectFilter = '', includeArchived = true } =
           lastHit = m;
         }
       }
+      let flaggedExpConflict = false;
       if (lastHit) {
         const mapped = normalizeAnswerKey(lastHit[1]);
         if (mapped && mapped !== rec.answer) {
+          flaggedExpConflict = true;
           counts.expAnswerConflict++;
           issues.push({
             ...base,
@@ -1580,6 +1599,54 @@ function runFullCollectionAudit({ subjectFilter = '', includeArchived = true } =
             suggestedAnswer: mapped,
             detail: `JSON answer is Option ${rec.answer} (${numToLetter(rec.answer)}), but explanation says: "${lastHit[0].trim()}" (Option ${mapped} / ${numToLetter(mapped)}).`,
             suggestion: `Verify scientifically and fix either JSON answer or explanation option number.`
+          });
+        }
+      }
+
+      // 4b. Option-text vs Explanation tail check (catches explanations that conclude with a different option's text)
+      if (!flaggedExpConflict) {
+        const tail = expTxt.slice(-180).toLowerCase().replace(/\s+/g, ' ');
+        const ansOptNorm = (rec.optionsPlain[rec.answer] || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        const optHits = [];
+        for (const k of ['1', '2', '3', '4']) {
+          const ot = (rec.optionsPlain[k] || '').toLowerCase().replace(/\s+/g, ' ').trim();
+          if (ot.length >= 6 && !/^\d+$/.test(ot) && tail.includes(ot)) {
+            optHits.push(k);
+          }
+        }
+        if (optHits.length === 1 && optHits[0] !== rec.answer && (!ansOptNorm || !tail.includes(ansOptNorm))) {
+          const hitK = optHits[0];
+          counts.expOptionMismatch++;
+          issues.push({
+            ...base,
+            category: 'exp_option_mismatch',
+            severity: 'warning',
+            label: 'Exp ↔ Option Mismatch',
+            field: 'Answer / Explanation',
+            suggestedAnswer: hitK,
+            detail: `JSON answer is Option ${rec.answer} (${numToLetter(rec.answer)}), but explanation conclusion matches Option ${hitK} (${numToLetter(hitK)}): "${(rec.optionsPlain[hitK] || '').slice(0, 70)}".`,
+            suggestion: `Check whether the explanation supports Option ${hitK} or if the wrong option is marked.`
+          });
+        }
+      }
+
+      // 4c. Unrelated explanation check (0 content-word overlap when both Q+options and explanation are substantial)
+      const expStop = new Set(['that', 'this', 'with', 'from', 'which', 'correct', 'option', 'answer', 'hence', 'therefore', 'thus', 'given', 'following', 'statement', 'statements', 'both', 'true', 'false', 'none', 'above', 'these', 'they', 'them', 'their', 'have', 'been', 'will', 'would', 'into', 'about', 'more', 'than', 'when', 'where', 'what', 'also', 'only', 'such', 'some', 'each', 'between', 'because', 'since', 'while', 'during', 'under', 'after', 'before', 'other', 'reason', 'assertion', 'explanation', 'question']);
+      const getWords = s => (String(s || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => !expStop.has(w));
+      const qOptWords = new Set(getWords(`${rec.questionPlain} ${rec.optionsPlain['1']} ${rec.optionsPlain['2']} ${rec.optionsPlain['3']} ${rec.optionsPlain['4']}`));
+      const eWords = getWords(expTxt);
+      if (qOptWords.size >= 8 && eWords.length >= 10) {
+        const overlap = eWords.filter(w => qOptWords.has(w)).length;
+        if (overlap === 0) {
+          counts.expUnrelated++;
+          issues.push({
+            ...base,
+            category: 'exp_unrelated',
+            severity: 'warning',
+            label: 'Unrelated Explanation',
+            field: 'Explanation',
+            detail: 'Explanation shares no key terms with the question or options (may belong to a different question).',
+            suggestion: 'Inspect question and explanation to verify they match.'
           });
         }
       }
@@ -2108,7 +2175,7 @@ const server = http.createServer(async (req, res) => {
             question: rec.questionPlain,
             options: rec.optionsPlain,
             markedAnswer: rec.answer,
-            explanation: rec.explanationPlain.slice(0, 600)
+            explanation: rec.explanationPlain.slice(0, 1200)
           });
         }
       }
@@ -2120,6 +2187,7 @@ Inspect EVERY question below for:
 2. Wrong, duplicate, ambiguous, or missing options
 3. Spelling mistakes, typos (e.g. "Inman" -> "Human", "Symniotic" -> "Symbiotic"), or grammar errors in Question, Options, or Explanation
 4. Wrong formula, unit, or scientific fact
+5. Explanation mismatch: verify whether the explanation actually answers THIS exact question AND scientifically proves/justifies the markedAnswer (flag if it explains a different question, is missing/incomplete, or proves a different option)
 
 Questions:
 ${JSON.stringify(batch, null, 2)}
@@ -2129,7 +2197,7 @@ Return STRICT JSON array only (one entry per question that HAS an issue; omit co
   {
     "mcqId": "string",
     "severity": "critical" | "warning" | "info",
-    "category": "Wrong Answer" | "Wrong Option" | "Spelling Mistake" | "Explanation Error" | "Formula / Fact",
+    "category": "Wrong Answer" | "Wrong Option" | "Spelling Mistake" | "Explanation Error" | "Explanation Mismatch" | "Formula / Fact",
     "field": "Question | Option 1 | Option 2 | Option 3 | Option 4 | Answer | Explanation",
     "suggestedAnswer": "" | "1" | "2" | "3" | "4",
     "problem": "concise exact description",
