@@ -602,6 +602,13 @@ select:focus, .text-input:focus, .paste-area:focus, .mono-textarea:focus {
 .kpi-card.red .kpi-val { color: var(--danger); }
 .kpi-card.purple .kpi-val { color: var(--purple); }
 .kpi-card.indigo .kpi-val { color: var(--primary); }
+.kpi-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.kpi-sub.has-resolved { color: var(--success); }
 
 .results-toolbar {
   display: flex;

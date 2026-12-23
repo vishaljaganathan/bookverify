@@ -839,19 +839,30 @@
   function renderAuditDashboard() {
     if (!auditState.data) return;
     const c = auditState.data.counts;
-    const resolvedTotal = (auditState.data.issues || []).filter(it => Boolean(findResolvedEntry(it))).length;
+    const allIssues = auditState.data.issues || [];
+    const resolvedByCat = {};
+    let resolvedTotal = 0;
+    for (const it of allIssues) {
+      if (findResolvedEntry(it)) {
+        resolvedTotal++;
+        resolvedByCat[it.category] = (resolvedByCat[it.category] || 0) + 1;
+      }
+    }
+    const kpiSub = (cat, total) => {
+      const r = resolvedByCat[cat] || 0;
+      return `<div class="kpi-sub ${r > 0 ? 'has-resolved' : ''}">${r > 0 ? `✓ ${r} / ${total} resolved` : '0 resolved'}</div>`;
+    };
     $('#auditKpiGrid').innerHTML = `
-      <div class="kpi-card indigo"><div class="kpi-label">Scanned</div><div class="kpi-val">${c.totalScanned.toLocaleString()}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Answer ↔ Exp Conflicts</div><div class="kpi-val">${c.expAnswerConflict}</div></div>
-      <div class="kpi-card amber"><div class="kpi-label">Exp ↔ Option Mismatch</div><div class="kpi-val">${c.expOptionMismatch || 0}</div></div>
-      <div class="kpi-card amber"><div class="kpi-label">Unrelated Exp</div><div class="kpi-val">${c.expUnrelated || 0}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Missing Exp</div><div class="kpi-val">${c.missingExplanation || 0}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Duplicate Options</div><div class="kpi-val">${c.duplicateOptions}</div></div>
-      <div class="kpi-card amber"><div class="kpi-label">Spelling / Typos</div><div class="kpi-val">${c.spellingTypo}</div></div>
-      <div class="kpi-card amber"><div class="kpi-label">Broken LaTeX</div><div class="kpi-val">${c.latexIssue}</div></div>
-      <div class="kpi-card purple"><div class="kpi-label">Image URL Issues</div><div class="kpi-val">${c.imageUrlIssue}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Duplicate MCQ IDs</div><div class="kpi-val">${c.duplicateMcqId}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">Resolved</div><div class="kpi-val">${resolvedTotal}</div></div>
+      <div class="kpi-card indigo"><div class="kpi-label">Scanned</div><div class="kpi-val">${c.totalScanned.toLocaleString()}</div><div class="kpi-sub">${resolvedTotal} total resolved</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Answer ↔ Exp Conflicts</div><div class="kpi-val">${c.expAnswerConflict}</div>${kpiSub('exp_answer_conflict', c.expAnswerConflict)}</div>
+      <div class="kpi-card amber"><div class="kpi-label">Exp ↔ Option Mismatch</div><div class="kpi-val">${c.expOptionMismatch || 0}</div>${kpiSub('exp_option_mismatch', c.expOptionMismatch || 0)}</div>
+      <div class="kpi-card amber"><div class="kpi-label">Unrelated Exp</div><div class="kpi-val">${c.expUnrelated || 0}</div>${kpiSub('exp_unrelated', c.expUnrelated || 0)}</div>
+      <div class="kpi-card"><div class="kpi-label">Missing Exp</div><div class="kpi-val">${c.missingExplanation || 0}</div>${kpiSub('missing_explanation', c.missingExplanation || 0)}</div>
+      <div class="kpi-card red"><div class="kpi-label">Duplicate Options</div><div class="kpi-val">${c.duplicateOptions}</div>${kpiSub('duplicate_options', c.duplicateOptions)}</div>
+      <div class="kpi-card amber"><div class="kpi-label">Spelling / Typos</div><div class="kpi-val">${c.spellingTypo}</div>${kpiSub('spelling_typo', c.spellingTypo)}</div>
+      <div class="kpi-card amber"><div class="kpi-label">Broken LaTeX</div><div class="kpi-val">${c.latexIssue}</div>${kpiSub('latex_issue', c.latexIssue)}</div>
+      <div class="kpi-card purple"><div class="kpi-label">Image URL Issues</div><div class="kpi-val">${c.imageUrlIssue}</div>${kpiSub('image_url_issue', c.imageUrlIssue)}</div>
+      <div class="kpi-card"><div class="kpi-label">Duplicate MCQ IDs</div><div class="kpi-val">${c.duplicateMcqId}</div>${kpiSub('duplicate_mcq', c.duplicateMcqId)}</div>
     `;
 
     const list = getFilteredAuditIssues();
