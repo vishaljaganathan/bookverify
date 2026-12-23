@@ -405,6 +405,13 @@
         ${q.noteSegments?.length ? `
           <div class="viz-note-box"><strong>Editorial Note:</strong> ${renderSegments(q.noteSegments)}</div>
         ` : ''}
+        <div id="search-ai-${escapeHtml(q.mcqId)}" class="hidden"></div>
+        <div class="viz-q-foot" style="padding:10px 0 0; margin-top:10px; border-top:1px solid var(--border);">
+          <div></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-purple-soft btn-xs" data-ai-verify-mcq="${escapeHtml(q.mcqId)}" data-ai-target="search-ai-${escapeHtml(q.mcqId)}">✦ AI Verify</button>
+          </div>
+        </div>
       </div>
     `).join('');
   }
@@ -745,6 +752,7 @@
           <div class="viz-note-box"><strong>Editorial Note:</strong> ${renderSegments(q.noteSegments, renderOpts)}</div>
         ` : ''}
 
+        <div id="viz-ai-${escapeHtml(q.mcqId)}" class="hidden"></div>
         <div id="viz-raw-${i}" class="viz-raw-drawer hidden">${escapeHtml(extractRawBlock(q))}</div>
 
         <div class="viz-q-foot">
@@ -753,6 +761,7 @@
             <button type="button" class="btn btn-ghost btn-xs" data-viz-toggle-raw="${i}">&lt;/&gt; Raw LaTeX / Source</button>
           </div>
           <div class="btn-row">
+            <button type="button" class="btn btn-purple-soft btn-xs" data-ai-verify-mcq="${escapeHtml(q.mcqId)}" data-ai-target="viz-ai-${escapeHtml(q.mcqId)}">✦ AI Verify</button>
             <button type="button" class="btn btn-danger-soft btn-xs" data-viz-flag="${i}">Flag Issue</button>
           </div>
         </div>
@@ -925,10 +934,57 @@
           </div>
         ` : `<div class="viz-exp-empty"><strong>Explanation:</strong> Not provided in JSON.</div>`}
         ${q.noteSegments?.length ? `<div class="viz-note-box"><strong>Editorial Note:</strong> ${renderSegments(q.noteSegments)}</div>` : ''}
+        <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-purple-soft btn-sm" data-ai-verify-mcq="${escapeHtml(q.mcqId)}" data-ai-target="inspect-ai-box">✦ AI Verify Question, Option &amp; Explanation</button>
+        </div>
+        <div id="inspect-ai-box" class="hidden" style="margin-top:10px;"></div>
       `;
       openModal('inspectModal');
     } catch (err) {
       showToast(`Could not inspect ${mcqId}: ${err.message}`, 'error');
+    }
+  }
+
+  async function runSingleAiVerify(mcqId, targetId) {
+    if (!state.geminiKey && !state.aiEnvConfigured) {
+      openModal('aiSettingsModal');
+      showToast('Add a Gemini API key in AI Settings first.', 'info');
+      return;
+    }
+    const box = document.getElementById(targetId);
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="ai-review-box" style="margin:8px 0 0;"><h4>✦ Gemini AI (${escapeHtml(state.geminiModel)}) is verifying ${escapeHtml(mcqId)}...</h4></div>`;
+    try {
+      const resp = await fetch('/api/ai-batch-audit', {
+        method: 'POST',
+        headers: aiHeaders(),
+        body: JSON.stringify({ mcqIds: [mcqId], model: state.geminiModel })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'AI verification failed');
+      const issues = data.issues || [];
+      if (!issues.length) {
+        box.innerHTML = `<div class="ai-review-box" style="margin:8px 0 0; background:var(--success-soft); border-color:var(--success-border);"><h4 style="color:var(--success);">✓ AI Verified (${escapeHtml(mcqId)})</h4><div>Question, marked option, and explanation look scientifically accurate and consistent.</div></div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="ai-review-box" style="margin:8px 0 0;">
+          <h4>✦ AI Found ${issues.length} Issue(s) in ${escapeHtml(mcqId)}</h4>
+          <ul class="ai-issue-list">
+            ${issues.map(it => `
+              <li style="margin-bottom:6px;">
+                <span class="sev-pill ${escapeHtml(it.severity || 'warning')}">${escapeHtml(it.severity || 'warning')}</span>
+                <strong>${escapeHtml(it.category)}</strong> [${escapeHtml(it.field)}]: ${escapeHtml(it.problem)}
+                ${it.suggestedAnswer ? `<br><strong>Suggested Answer:</strong> Option ${escapeHtml(it.suggestedAnswer)} (${LETTERS[it.suggestedAnswer] || it.suggestedAnswer})` : ''}
+                ${it.suggestion ? `<br><span class="muted">Fix: ${escapeHtml(it.suggestion)}</span>` : ''}
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `;
+    } catch (err) {
+      box.innerHTML = `<div class="ai-review-box" style="margin:8px 0 0;"><h4 style="color:var(--danger);">AI Verification Error</h4><div>${escapeHtml(err.message)}</div></div>`;
     }
   }
 
@@ -1283,8 +1339,13 @@
   // Subject -> Chapter cascading filter
   $('#searchSubject').addEventListener('change', e => populateChapterSelect('#searchChapter', e.target.value));
 
-  // Global image zoom lightbox
+  // Global image zoom lightbox & single-question AI Verify
   document.addEventListener('click', e => {
+    const aiBtn = e.target.closest('[data-ai-verify-mcq]');
+    if (aiBtn) {
+      runSingleAiVerify(aiBtn.dataset.aiVerifyMcq, aiBtn.dataset.aiTarget);
+      return;
+    }
     const zoomEl = e.target.closest('[data-zoom-src]');
     if (zoomEl) {
       $('#imageModalImg').src = zoomEl.dataset.zoomSrc;
