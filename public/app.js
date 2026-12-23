@@ -888,6 +888,7 @@
               <td>
                 <div class="btn-row">
                   <button type="button" class="btn btn-secondary btn-xs" data-audit-inspect="${escapeHtml(it.mcqId)}">Inspect</button>
+                  <button type="button" class="btn btn-purple-soft btn-xs" data-audit-ai="${escapeHtml(it.mcqId)}">✦ AI Verify</button>
                   <button type="button" class="btn ${isResolved ? 'btn-resolved-active' : 'btn-success-soft'} btn-xs" data-audit-resolve="${idx}" title="${isResolved ? 'Click to mark unresolved' : 'Mark this issue as resolved'}">${isResolved ? '✓ Resolved' : 'Resolve'}</button>
                   <button type="button" class="btn btn-danger-soft btn-xs" data-audit-flag="${idx}">Flag</button>
                 </div>
@@ -1108,6 +1109,12 @@
     const insp = e.target.closest('[data-audit-inspect]');
     if (insp) {
       inspectQuestionModal(insp.dataset.auditInspect);
+      return;
+    }
+    const auditAi = e.target.closest('[data-audit-ai]');
+    if (auditAi) {
+      await inspectQuestionModal(auditAi.dataset.auditAi);
+      runSingleAiVerify(auditAi.dataset.auditAi, 'inspect-ai-box');
       return;
     }
     const resBtn = e.target.closest('[data-audit-resolve]');
